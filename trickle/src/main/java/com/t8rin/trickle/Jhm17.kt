@@ -3,6 +3,7 @@
 package com.t8rin.trickle
 
 import android.graphics.Bitmap
+import android.os.Build
 import kotlinx.coroutines.runInterruptible
 import androidx.annotation.FloatRange
 import androidx.annotation.IntRange
@@ -15,7 +16,7 @@ object Jhm17 {
         System.loadLibrary("jhm17_jni")
     }
 
-    /** Encodes a bitmap as JPEG, discarding alpha. */
+    /** Encodes a bitmap as JPEG and preserves its RGB profile and gain map. */
     suspend fun encode(
         bitmap: Bitmap,
         options: Options = Options(),
@@ -39,29 +40,43 @@ object Jhm17 {
             }
         }
         val appSegments = additional?.appSegments?.toList()
-        encodeNative(
-            bitmap = bitmap.safe(),
-            width = bitmap.width,
-            height = bitmap.height,
-            quality = options.quality,
-            progressive = options.progressive,
-            chroma = options.chroma.value,
-            polish = options.polish.value,
-            grayscale = grayscale,
-            settings = additional?.nativeSettings(),
-            rdo = additional?.rdo?.nativeValues(),
-            lumaTable = additional?.lumaTable?.nativeValues(),
-            chromaTable = additional?.chromaTable?.nativeValues(),
-            lumaStepTuning = additional?.lumaStepTuning?.nativeValues(),
-            cbStepTuning = additional?.cbStepTuning?.nativeValues(),
-            crStepTuning = additional?.crStepTuning?.nativeValues(),
-            deadzone = additional?.deadzone?.nativeValues(),
-            polishOptions = additional?.polishOptions?.nativeValues(),
-            iccProfile = additional?.iccProfile,
-            exif = additional?.exif,
-            appNumbers = appSegments?.map { it.number }?.toIntArray(),
-            appData = appSegments?.map { it.data }?.toTypedArray()
-        ) ?: error("jhm17: native encoder returned null")
+        val colorSpace = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) bitmap.colorSpace else null
+        val profile = additional?.iccProfile ?: if (grayscale) null else bitmap.colorProfile()
+        val isSrgb = colorSpace?.isSrgb != false
+        val preserveGainmap = !grayscale && (isSrgb || profile != null)
+        val config = bitmap.config
+        val input = if (config == null ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && config == Bitmap.Config.HARDWARE)
+        ) checkNotNull(bitmap.safe()) else bitmap
+        try {
+            val jpeg = encodeNative(
+                bitmap = input,
+                width = bitmap.width,
+                height = bitmap.height,
+                quality = options.quality,
+                progressive = options.progressive,
+                chroma = options.chroma.value,
+                polish = options.polish.value,
+                grayscale = grayscale,
+                readSrgb = isSrgb || !preserveGainmap,
+                settings = additional?.nativeSettings(),
+                rdo = additional?.rdo?.nativeValues(),
+                lumaTable = additional?.lumaTable?.nativeValues(),
+                chromaTable = additional?.chromaTable?.nativeValues(),
+                lumaStepTuning = additional?.lumaStepTuning?.nativeValues(),
+                cbStepTuning = additional?.cbStepTuning?.nativeValues(),
+                crStepTuning = additional?.crStepTuning?.nativeValues(),
+                deadzone = additional?.deadzone?.nativeValues(),
+                polishOptions = additional?.polishOptions?.nativeValues(),
+                iccProfile = profile,
+                exif = additional?.exif,
+                appNumbers = appSegments?.map { it.number }?.toIntArray(),
+                appData = appSegments?.map { it.data }?.toTypedArray()
+            ) ?: error("jhm17: native encoder returned null")
+            if (preserveGainmap) jpeg.withJpegColorInfo(bitmap, replacementProfile = null) else jpeg
+        } finally {
+            if (input !== bitmap) input.recycle()
+        }
     }
 
     /**
@@ -83,7 +98,7 @@ object Jhm17 {
          * tables for progressive scans, RDO and polish where required.
          * @property arithmeticCoding Requires a decoder with arithmetic JPEG support.
          * @property restartInterval Number of MCUs between restart markers. Zero disables them.
-         * @property iccProfile Profile for the encoded samples. Color bitmaps are read as sRGB.
+         * @property iccProfile Profile for the encoded samples. Defaults to the bitmap’s RGB profile.
          * @property exif Raw TIFF payload. jhm17 adds the Exif header.
          * @property polishOptions Enables custom polish and overrides [Options.polish].
          * Uses a lot of memory.
@@ -419,6 +434,7 @@ object Jhm17 {
         chroma: Int,
         polish: Int,
         grayscale: Boolean,
+        readSrgb: Boolean,
         settings: IntArray?,
         rdo: FloatArray?,
         lumaTable: IntArray?,

@@ -1,6 +1,9 @@
+mod bitmap;
 #[path = "../../interruption.rs"]
 mod interruption;
 mod options;
+
+use bitmap::LockedBitmap;
 
 use interruption::Interruption;
 
@@ -10,7 +13,7 @@ use jni::objects::{JByteArray, JFloatArray, JIntArray, JObject, JObjectArray, JV
 use jni::sys::{JNI_TRUE, jboolean, jbyteArray, jint};
 use std::sync::Arc;
 
-fn read_bitmap(
+fn read_srgb_bitmap(
     env: &mut JNIEnv,
     bitmap: &JObject,
     width: jint,
@@ -72,6 +75,7 @@ pub extern "system" fn Java_com_t8rin_trickle_Jhm17_encodeNative(
     chroma: jint,
     polish: jint,
     grayscale: jboolean,
+    read_srgb: jboolean,
     settings: JIntArray,
     rdo: JFloatArray,
     luma_table: JIntArray,
@@ -132,15 +136,26 @@ pub extern "system" fn Java_com_t8rin_trickle_Jhm17_encodeNative(
         options::apply_metadata(&mut env, &mut encoder, &icc, &exif, &app_numbers, &app_data)?;
 
         let grayscale = grayscale == JNI_TRUE;
-        let pixels = read_bitmap(&mut env, &bitmap, width, height, grayscale, &interruption)?;
         let color = if grayscale {
             ColorType::Luma
         } else {
             ColorType::Rgb
         };
-        encoder
-            .encode(&pixels, width as u16, height as u16, color)
-            .map_err(|e| e.to_string())?;
+        if read_srgb == JNI_TRUE {
+            let pixels =
+                read_srgb_bitmap(&mut env, &bitmap, width, height, grayscale, &interruption)?;
+            encoder.encode(&pixels, width as u16, height as u16, color)
+        } else {
+            let locked = LockedBitmap::new(&env, &bitmap, width as u16, height as u16)?;
+            if let Some(rgba) = locked.packed_rgba().filter(|_| !grayscale) {
+                encoder.encode(rgba, width as u16, height as u16, ColorType::Rgba)
+            } else {
+                let pixels = locked.read_rgb(grayscale, &interruption)?;
+                drop(locked);
+                encoder.encode(&pixels, width as u16, height as u16, color)
+            }
+        }
+        .map_err(|error| error.to_string())?;
         interruption.check()?;
         env.byte_array_from_slice(&output)
             .map_err(|e| e.to_string())
