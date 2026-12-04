@@ -9,8 +9,8 @@ afterEvaluate {
     publishing {
         publications {
             create<MavenPublication>("mavenJava") {
-                groupId = "com.github.t8rin"
-                artifactId = "trickle"
+                groupId = "com.github.T8RIN"
+                artifactId = "Trickle"
                 version = libs.versions.libVersion.get()
                 from(components["release"])
             }

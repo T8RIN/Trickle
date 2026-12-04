@@ -139,7 +139,12 @@ fn normalize_heif_for_garnetash(mut heif: Vec<u8>) -> Vec<u8> {
     heif
 }
 
-unsafe fn read_bitmap(env: &mut JNIEnv, bitmap: &JObject, interruption: &Interruption) -> Result<(Vec<u8>, u32, u32), String> {
+unsafe fn read_bitmap(
+    env: &mut JNIEnv,
+    bitmap: &JObject,
+    convert_to_srgb: bool,
+    interruption: &Interruption,
+) -> Result<(Vec<u8>, u32, u32), String> {
     let raw_env = env.get_raw();
     let raw_bitmap = bitmap.as_raw();
     let mut info = AndroidBitmapInfo {
@@ -151,6 +156,37 @@ unsafe fn read_bitmap(env: &mut JNIEnv, bitmap: &JObject, interruption: &Interru
     };
     if unsafe { AndroidBitmap_getInfo(raw_env, raw_bitmap, &mut info) } < 0 {
         return Err("AndroidBitmap_getInfo failed".to_string());
+    }
+    if convert_to_srgb {
+        let width = info.width as jint;
+        let row = env.new_int_array(width).map_err(|e| e.to_string())?;
+        let mut argb = vec![0; width as usize];
+        let mut rgba = Vec::with_capacity(width as usize * info.height as usize * 4);
+        for y in 0..info.height {
+            interruption.check()?;
+            env.call_method(
+                bitmap,
+                "getPixels",
+                "([IIIIIII)V",
+                &[
+                    JValue::Object(row.as_ref()), JValue::Int(0), JValue::Int(width),
+                    JValue::Int(0), JValue::Int(y as jint), JValue::Int(width), JValue::Int(1),
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+            env.get_int_array_region(&row, 0, &mut argb).map_err(|e| e.to_string())?;
+            for &pixel in &argb {
+                let pixel = pixel as u32;
+                let alpha = pixel >> 24;
+                rgba.extend_from_slice(&[
+                    ((((pixel >> 16) & 255) * alpha + 127) / 255) as u8,
+                    ((((pixel >> 8) & 255) * alpha + 127) / 255) as u8,
+                    (((pixel & 255) * alpha + 127) / 255) as u8,
+                    alpha as u8,
+                ]);
+            }
+        }
+        return Ok((rgba, info.width, info.height));
     }
     if info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 {
         return Err(format!("Unsupported bitmap format: {}", info.format));
@@ -434,6 +470,7 @@ unsafe fn create_bitmap(
     rgba: &[u8],
     width: u32,
     height: u32,
+    display_p3: bool,
     interruption: &Interruption,
 ) -> Result<jobject, String> {
     let config = env
@@ -444,19 +481,47 @@ unsafe fn create_bitmap(
         )
         .and_then(|value| value.l())
         .map_err(|e| e.to_string())?;
-    let bitmap = env
-        .call_static_method(
+    let sdk_int = env
+        .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")
+        .and_then(|value| value.i())
+        .map_err(|e| e.to_string())?;
+    let width_arg = JValue::Int(width as jint);
+    let height_arg = JValue::Int(height as jint);
+    let config_arg = JValue::Object(&config);
+    let bitmap = if display_p3 && sdk_int >= 26 {
+        let named = env
+            .get_static_field(
+                "android/graphics/ColorSpace$Named",
+                "DISPLAY_P3",
+                "Landroid/graphics/ColorSpace$Named;",
+            )
+            .and_then(|value| value.l())
+            .map_err(|e| e.to_string())?;
+        let color_space = env
+            .call_static_method(
+                "android/graphics/ColorSpace",
+                "get",
+                "(Landroid/graphics/ColorSpace$Named;)Landroid/graphics/ColorSpace;",
+                &[JValue::Object(&named)],
+            )
+            .and_then(|value| value.l())
+            .map_err(|e| e.to_string())?;
+        env.call_static_method(
+            "android/graphics/Bitmap",
+            "createBitmap",
+            "(IILandroid/graphics/Bitmap$Config;ZLandroid/graphics/ColorSpace;)Landroid/graphics/Bitmap;",
+            &[width_arg, height_arg, config_arg, JValue::Bool(JNI_TRUE), JValue::Object(&color_space)],
+        )
+    } else {
+        env.call_static_method(
             "android/graphics/Bitmap",
             "createBitmap",
             "(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;",
-            &[
-                JValue::Int(width as jint),
-                JValue::Int(height as jint),
-                JValue::Object(&config),
-            ],
+            &[width_arg, height_arg, config_arg],
         )
-        .and_then(|value| value.l())
-        .map_err(|e| e.to_string())?;
+    }
+    .and_then(|value| value.l())
+    .map_err(|e| e.to_string())?;
 
     let raw_env = env.get_raw();
     let raw_bitmap = bitmap.as_raw();
@@ -529,6 +594,7 @@ pub unsafe extern "system" fn Java_com_t8rin_trickle_VvcEncoder_encodeNative(
     matrix: jint,
     full_range: jboolean,
     icc_profile: JByteArray,
+    convert_to_srgb: jboolean,
     orientation_value: jint,
     max_cll: jint,
     max_fall: jint,
@@ -545,7 +611,7 @@ pub unsafe extern "system" fn Java_com_t8rin_trickle_VvcEncoder_encodeNative(
     };
     let result = (|| -> Result<Vec<u8>, String> {
         interruption.check()?;
-        let (rgba, width, height) = unsafe { read_bitmap(&mut env, &bitmap, &interruption) }?;
+        let (rgba, width, height) = unsafe { read_bitmap(&mut env, &bitmap, jbool(convert_to_srgb), &interruption) }?;
         let mut color = ColorMetadata::default();
         if jbool(has_cicp) {
             color.cicp = Some(Cicp {
@@ -651,7 +717,10 @@ pub unsafe extern "system" fn Java_com_t8rin_trickle_VvcDecoder_decodeNative(
             Some(&interruption),
         );
         interruption.check()?;
-        unsafe { create_bitmap(&mut env, &rgba, width, height, &interruption) }
+        let display_p3 = image.color.cicp.is_some_and(|cicp| {
+            cicp.primaries == Primaries::from_u16(12) && cicp.transfer == TransferFunction::Srgb
+        });
+        unsafe { create_bitmap(&mut env, &rgba, width, height, display_p3, &interruption) }
     })();
 
     if interruption.throw(&mut env) {

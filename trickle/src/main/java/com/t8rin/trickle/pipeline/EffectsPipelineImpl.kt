@@ -1,10 +1,15 @@
 package com.t8rin.trickle.pipeline
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
+import android.os.Build
+import androidx.core.graphics.createBitmap
 import com.t8rin.trickle.EffectsPipeline
 import com.t8rin.trickle.NtscSettings
 import com.t8rin.trickle.PopArtBlendMode
+import com.t8rin.trickle.TrickleUtils.checkHasAlpha
 import com.t8rin.trickle.TrickleUtils.safe
 import kotlinx.coroutines.runInterruptible
 
@@ -132,10 +137,45 @@ internal object EffectsPipelineImpl : EffectsPipeline {
         input: Bitmap,
         color: Int
     ): Bitmap = runInterruptible {
-        drawColorBehindImpl(
-            input = input.safe(),
-            color = color
-        ) ?: input
+        val software = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && input.config == Bitmap.Config.HARDWARE
+        ) input.safe() else input
+        try {
+            drawBehind(software, color).let { if (it === software) input else it }
+        } finally {
+            if (software !== input) software.recycle()
+        }
+    }
+
+    private fun drawBehind(input: Bitmap, color: Int): Bitmap {
+        if (!input.checkHasAlpha()) return input
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val colorSpace = input.colorSpace
+            if (colorSpace != null && (!colorSpace.isSrgb || input.config == Bitmap.Config.RGBA_F16)) {
+                val config = input.config ?: Bitmap.Config.ARGB_8888
+                val source = if (input.hasAlpha()) input else input.copy(config, false).apply {
+                    setHasAlpha(true)
+                }
+                try {
+                    return createBitmap(
+                        input.width, input.height, config, true, colorSpace
+                    ).also {
+                        Canvas(it).apply {
+                            drawColor(color)
+                            drawBitmap(source, null, Rect(0, 0, width, height), null)
+                        }
+                    }
+                } finally {
+                    if (source !== input) source.recycle()
+                }
+            }
+        }
+        val source = input.safe()
+        try {
+            return drawColorBehindImpl(input = source, color = color) ?: input
+        } finally {
+            if (source !== input) source.recycle()
+        }
     }
 
     override suspend fun tritone(

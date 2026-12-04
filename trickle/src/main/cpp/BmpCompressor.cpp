@@ -30,18 +30,7 @@ Java_com_t8rin_trickle_BmpCompressor_compressNative(
     if (env->ExceptionCheck() || interruption.throwIfRequested()) return nullptr;
 
     AndroidBitmapInfo info;
-    void *pixelsPtr;
-    int lock;
-
-    lock = AndroidBitmap_getInfo(env, bitmap, &info);
-    if (lock != ANDROID_BITMAP_RESULT_SUCCESS) {
-        AndroidBitmap_unlockPixels(env, bitmap);
-        return nullptr;
-    }
-
-    lock = AndroidBitmap_lockPixels(env, bitmap, &pixelsPtr);
-    if (lock != ANDROID_BITMAP_RESULT_SUCCESS) {
-        AndroidBitmap_unlockPixels(env, bitmap);
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS) {
         return nullptr;
     }
 
@@ -75,7 +64,7 @@ Java_com_t8rin_trickle_BmpCompressor_compressNative(
 
     // BITMAP INFO HEADER
     writeInt(buffer, 0x28);
-    writeInt(buffer, width + (hasDummy && dummyBytesPerRow.size() == 3 ? 1 : 0));
+    writeInt(buffer, width);
     writeInt(buffer, height);
     writeShort(buffer, 1);
     writeShort(buffer, 24);
@@ -86,37 +75,34 @@ Java_com_t8rin_trickle_BmpCompressor_compressNative(
     writeInt(buffer, 0);
     writeInt(buffer, 0);
 
-    uint32_t *src = static_cast<uint32_t *>(pixelsPtr);
+    jclass bitmapClass = env->GetObjectClass(bitmap);
+    jmethodID getPixels = env->GetMethodID(bitmapClass, "getPixels", "([IIIIIII)V");
+    jintArray scanline = env->NewIntArray(width);
+    if (!getPixels || !scanline) return nullptr;
 
+    std::vector<jint> pixels(width);
     for (int row = height - 1; row >= 0; row--) {
-        if (interruption.requested()) {
-            AndroidBitmap_unlockPixels(env, bitmap);
-            interruption.throwIfRequested();
-            return nullptr;
-        }
-        int offset = row * width;
-        for (int col = 0; col < width; col++) {
-            uint32_t px = src[offset + col];
-
-            uint8_t r = (px >> 16) & 0xFF;
-            uint8_t g = (px >> 8) & 0xFF;
-            uint8_t b = px & 0xFF;
-
-            buffer.push_back(r);
-            buffer.push_back(g);
-            buffer.push_back(b);
+        if (interruption.throwIfRequested()) return nullptr;
+        env->CallVoidMethod(bitmap, getPixels, scanline, 0, width, 0, row, width, 1);
+        if (env->ExceptionCheck()) return nullptr;
+        env->GetIntArrayRegion(scanline, 0, width, pixels.data());
+        if (env->ExceptionCheck()) return nullptr;
+        for (auto pixel : pixels) {
+            buffer.push_back(static_cast<uint8_t>(pixel));
+            buffer.push_back(static_cast<uint8_t>(pixel >> 8));
+            buffer.push_back(static_cast<uint8_t>(pixel >> 16));
         }
         if (hasDummy) {
             buffer.insert(buffer.end(), dummyBytesPerRow.begin(), dummyBytesPerRow.end());
         }
     }
 
-    AndroidBitmap_unlockPixels(env, bitmap);
-
     if (interruption.throwIfRequested()) return nullptr;
 
     jbyteArray result = env->NewByteArray(buffer.size());
-    env->SetByteArrayRegion(result, 0, buffer.size(),
-            reinterpret_cast<jbyte *>(buffer.data()));
+    if (result) {
+        env->SetByteArrayRegion(result, 0, buffer.size(),
+                reinterpret_cast<jbyte *>(buffer.data()));
+    }
     return result;
 }

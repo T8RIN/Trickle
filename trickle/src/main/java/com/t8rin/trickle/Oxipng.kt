@@ -5,7 +5,7 @@ package com.t8rin.trickle
 import android.graphics.Bitmap
 import kotlinx.coroutines.runInterruptible
 import androidx.annotation.IntRange
-import com.t8rin.trickle.TrickleUtils.safe
+import java.io.ByteArrayOutputStream
 
 object Oxipng {
 
@@ -17,8 +17,12 @@ object Oxipng {
         bitmap: Bitmap,
         options: Options = Options.DEFAULT,
     ): ByteArray = runInterruptible {
-        optimizeBitmapNative(
-            bitmap = bitmap.safe(),
+        val png = ByteArrayOutputStream().use {
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            it.toByteArray()
+        }
+        optimizePngNative(
+            png = png,
             level = options.level,
             stripAll = options.stripAll,
             fixErrors = options.fixErrors,
@@ -69,8 +73,8 @@ object Oxipng {
     }
 
     @Suppress("KotlinJniMissingFunction")
-    private external fun optimizeBitmapNative(
-        bitmap: Bitmap,
+    private external fun optimizePngNative(
+        png: ByteArray,
         level: Int,
         stripAll: Boolean,
         fixErrors: Boolean,

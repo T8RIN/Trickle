@@ -3,6 +3,7 @@
 package com.t8rin.trickle
 
 import android.graphics.Bitmap
+import android.os.Build
 import kotlinx.coroutines.runInterruptible
 import androidx.annotation.IntRange
 import com.t8rin.trickle.TrickleUtils.safe
@@ -19,8 +20,11 @@ object VvcEncoder {
     ): ByteArray = runInterruptible {
         val cicp = options.cicp
         val contentLightLevel = options.contentLightLevel
+        val convertToSrgb = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                bitmap.config != Bitmap.Config.HARDWARE && bitmap.colorSpace?.isSrgb == false &&
+                options.iccProfile == null && (cicp == null || cicp == VvcCicp.DEFAULT)
         encodeNative(
-            bitmap = bitmap.safe(),
+            bitmap = if (convertToSrgb) bitmap else bitmap.safe(),
             quality = options.quality,
             lossless = options.lossless,
             chroma = options.chroma.value,
@@ -43,6 +47,7 @@ object VvcEncoder {
             matrix = cicp?.matrix?.value ?: 0,
             fullRange = cicp?.fullRange ?: false,
             iccProfile = options.iccProfile ?: byteArrayOf(),
+            convertToSrgb = convertToSrgb,
             orientation = options.orientation.exifValue,
             maxCll = contentLightLevel?.maxContentLightLevel ?: -1,
             maxFall = contentLightLevel?.maxPictureAverageLightLevel ?: -1,
@@ -156,6 +161,7 @@ object VvcEncoder {
         matrix: Int,
         fullRange: Boolean,
         iccProfile: ByteArray,
+        convertToSrgb: Boolean,
         orientation: Int,
         maxCll: Int,
         maxFall: Int,
