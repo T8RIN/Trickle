@@ -10,7 +10,7 @@ import java.io.ByteArrayOutputStream
 object Oxipng {
 
     init {
-        System.loadLibrary("oxipng_jni")
+        System.loadLibrary("trickle_rust")
     }
 
     suspend fun optimize(

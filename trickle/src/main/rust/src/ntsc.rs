@@ -1,9 +1,7 @@
-#[path = "../../interruption.rs"]
-mod interruption;
-
-use interruption::Interruption;
+use crate::interruption::Interruption;
 use std::sync::Arc;
 
+#[cfg(target_os = "android")]
 #[link(name = "jnigraphics")]
 unsafe extern "C" {}
 

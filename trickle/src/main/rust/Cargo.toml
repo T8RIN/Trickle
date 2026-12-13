@@ -1,0 +1,21 @@
+[package]
+name = "trickle_rust"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+garnetash = "=0.1.1"
+imagequant = "=4.4.1"
+jhm17 = { version = "=0.1.1", features = ["polish"] }
+jni = { version = "0.21", default-features = false }
+ntsc-rs = { git = "https://github.com/ntsc-rs/ntsc-rs", rev = "add90f5bf1bf7e3c573e4e945a16f44a82941b51" }
+oxipng = { version = "=10.1.1", default-features = false, features = ["parallel", "zopfli"] }
+png = "0.17"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

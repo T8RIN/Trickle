@@ -11,7 +11,7 @@ import com.t8rin.trickle.TrickleUtils.safe
 object ImageQuant {
 
     init {
-        System.loadLibrary("imagequant_jni")
+        System.loadLibrary("trickle_rust")
     }
 
     suspend fun compress(

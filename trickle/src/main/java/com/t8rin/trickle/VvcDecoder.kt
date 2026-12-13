@@ -8,7 +8,7 @@ import androidx.annotation.IntRange
 object VvcDecoder {
 
     init {
-        System.loadLibrary("vvc_jni")
+        System.loadLibrary("trickle_rust")
     }
 
     fun decode(

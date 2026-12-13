@@ -1,11 +1,9 @@
 mod bitmap;
-#[path = "../../interruption.rs"]
-mod interruption;
 mod options;
 
-use bitmap::LockedBitmap;
+use self::bitmap::LockedBitmap;
 
-use interruption::Interruption;
+use crate::interruption::Interruption;
 
 use jhm17::{ColorType, Encoder, SamplingFactor, rgb_to_ycbcr};
 use jni::JNIEnv;

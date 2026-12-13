@@ -13,7 +13,7 @@ import com.t8rin.trickle.TrickleUtils.safe
 object Jhm17 {
 
     init {
-        System.loadLibrary("jhm17_jni")
+        System.loadLibrary("trickle_rust")
     }
 
     /** Encodes a bitmap as JPEG and preserves its RGB profile and gain map. */

@@ -1,11 +1,9 @@
+#[cfg(target_os = "android")]
 #[link(name = "jnigraphics")]
-extern "C" {}
-
-#[path = "../../interruption.rs"]
-mod interruption;
+unsafe extern "C" {}
 
 use imagequant::{Attributes, ControlFlow, RGBA};
-use interruption::Interruption;
+use crate::interruption::Interruption;
 use std::sync::Arc;
 use jni::objects::{JClass, JObject};
 use jni::sys::{jboolean, jbyteArray, jdouble, jfloat, jint, JNI_TRUE};
@@ -24,7 +22,7 @@ struct AndroidBitmapInfo {
 
 const ANDROID_BITMAP_FORMAT_RGBA_8888: i32 = 1;
 
-extern "C" {
+unsafe extern "C" {
     fn AndroidBitmap_getInfo(
         env: *mut jni::sys::JNIEnv,
         bitmap: jni::sys::jobject,
@@ -106,7 +104,7 @@ fn selected_bit_depth(requested: jint, palette_len: usize) -> (BitDepth, u8) {
     (depth, bits)
 }
 
-unsafe fn read_bitmap(env: &mut JNIEnv, bitmap: &JObject, interruption: &Interruption) -> Result<BitmapBuffer, String> {
+fn read_bitmap(env: &mut JNIEnv, bitmap: &JObject, interruption: &Interruption) -> Result<BitmapBuffer, String> {
     let raw_env = env.get_raw();
     let raw_bitmap = bitmap.as_raw();
     let mut info = AndroidBitmapInfo {
@@ -117,7 +115,7 @@ unsafe fn read_bitmap(env: &mut JNIEnv, bitmap: &JObject, interruption: &Interru
         flags: 0,
     };
 
-    if AndroidBitmap_getInfo(raw_env, raw_bitmap, &mut info) < 0 {
+    if unsafe { AndroidBitmap_getInfo(raw_env, raw_bitmap, &mut info) } < 0 {
         return Err("AndroidBitmap_getInfo failed".to_string());
     }
     if info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 {
@@ -125,7 +123,7 @@ unsafe fn read_bitmap(env: &mut JNIEnv, bitmap: &JObject, interruption: &Interru
     }
 
     let mut pixels_ptr: *mut std::ffi::c_void = std::ptr::null_mut();
-    if AndroidBitmap_lockPixels(raw_env, raw_bitmap, &mut pixels_ptr) < 0 {
+    if unsafe { AndroidBitmap_lockPixels(raw_env, raw_bitmap, &mut pixels_ptr) } < 0 {
         return Err("AndroidBitmap_lockPixels failed".to_string());
     }
 
@@ -138,16 +136,16 @@ unsafe fn read_bitmap(env: &mut JNIEnv, bitmap: &JObject, interruption: &Interru
 
     for y in 0..height {
         if interruption.is_requested() {
-            AndroidBitmap_unlockPixels(raw_env, raw_bitmap);
+            unsafe { AndroidBitmap_unlockPixels(raw_env, raw_bitmap) };
             return Err("Encoding interrupted".into());
         }
-        let row = std::slice::from_raw_parts(src.add(y * stride), row_bytes);
+        let row = unsafe { std::slice::from_raw_parts(src.add(y * stride), row_bytes) };
         for px in row.chunks_exact(4) {
             pixels.push(RGBA::new(px[0], px[1], px[2], px[3]));
         }
     }
 
-    if AndroidBitmap_unlockPixels(raw_env, raw_bitmap) < 0 {
+    if unsafe { AndroidBitmap_unlockPixels(raw_env, raw_bitmap) } < 0 {
         return Err("AndroidBitmap_unlockPixels failed".to_string());
     }
 
@@ -251,7 +249,7 @@ fn encode_indexed_png(
     Ok(output)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "system" fn Java_com_t8rin_trickle_ImageQuant_compressBitmapNative(
     mut env: JNIEnv,

@@ -11,7 +11,7 @@ import com.t8rin.trickle.TrickleUtils.safe
 object VvcEncoder {
 
     init {
-        System.loadLibrary("vvc_jni")
+        System.loadLibrary("trickle_rust")
     }
 
     suspend fun encode(

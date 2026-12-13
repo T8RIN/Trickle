@@ -1,7 +1,4 @@
-#[path = "../../interruption.rs"]
-mod interruption;
-
-use interruption::Interruption;
+use crate::interruption::Interruption;
 use std::sync::Arc;
 
 use jni::objects::{JByteArray, JClass};
@@ -57,7 +54,7 @@ fn build_options(
     opts
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_t8rin_trickle_Oxipng_optimizePngNative(
     mut env: JNIEnv,
     _class: JClass,

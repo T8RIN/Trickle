@@ -16,7 +16,7 @@ import kotlinx.coroutines.runInterruptible
 internal object EffectsPipelineImpl : EffectsPipeline {
 
     private val ntscLibrary = lazy {
-        System.loadLibrary("ntsc_jni")
+        System.loadLibrary("trickle_rust")
     }
 
     override suspend fun oil(
