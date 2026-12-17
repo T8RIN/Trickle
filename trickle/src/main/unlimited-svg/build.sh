@@ -11,11 +11,12 @@ unzip -q "$work/ort.aar" 'headers/*' -d "$work"
 
 ndk=${ANDROID_NDK_HOME:-"$ANDROID_HOME/ndk/28.1.13356709"}
 build() {
-    "$ndk"/toolchains/llvm/prebuilt/*/bin/"$1-linux-android27-clang++" \
+    "$ndk"/toolchains/llvm/prebuilt/*/bin/"${1}24-clang++" \
         -std=c++17 -O3 -ffp-contract=off -fPIC -fvisibility=hidden \
         -I"$work/headers" -shared -static-libstdc++ -Wl,-z,max-page-size=16384 \
-        -Wl,--no-undefined -Wl,--gc-sections -s attention.cpp -o "../libs/$2/libtrickle_svg.so"
+        -Wl,--no-undefined -Wl,--gc-sections -s attention.cpp cache.cpp -o "../libs/$2/libtrickle_svg.so"
 }
 
-build aarch64 arm64-v8a
-build x86_64 x86_64
+build armv7a-linux-androideabi armeabi-v7a
+build aarch64-linux-android arm64-v8a
+build x86_64-linux-android x86_64
