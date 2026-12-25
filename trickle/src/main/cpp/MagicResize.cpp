@@ -20,6 +20,8 @@ enum class MagicResizeType {
     Sharp2021 = 2
 };
 
+struct ResizeInterrupted {};
+
 struct Pixel {
     float red;
     float green;
@@ -80,7 +82,45 @@ float linearToSrgb(float value) {
     return 1.055f * std::pow(value, 1.0f / 2.4f) - 0.055f;
 }
 
+// For enlargements, apply Sharp in output space so ringing is not magnified.
+// Fold both steps into the weights once per axis: https://johncostella.com/magic/#enlarge
+Contributions buildSharpUpscale(int sourceSize, int targetSize, MagicResizeType type) {
+    constexpr double sharp2013[] = {1.5, -0.25};
+    constexpr double sharp2021[] = {204.0 / 144, -35.0 / 144, 6.0 / 144, -1.0 / 144};
+    const bool is2013 = type == MagicResizeType::Sharp2013;
+    const auto *sharp = is2013 ? sharp2013 : sharp2021;
+    const int radius = is2013 ? 1 : 3;
+    const double ratio = static_cast<double>(sourceSize) / targetSize;
+    Contributions result(static_cast<size_t>(targetSize));
+
+    for (int target = 0; target < targetSize; ++target) {
+        if (EncodingInterruption::currentRequested()) return {};
+        auto &items = result[static_cast<size_t>(target)];
+        items.reserve(2 * radius + 3);
+        for (int offset = -radius; offset <= radius; ++offset) {
+            const int sample = std::clamp(target + offset, 0, targetSize - 1);
+            const double position = (sample + 0.5) * ratio;
+            const int center = static_cast<int>(position);
+            for (int i = center - 1; i <= center + 1; ++i) {
+                const int source = std::clamp(i, 0, sourceSize - 1);
+                const double weight = sharp[std::abs(offset)] *
+                    kernel(position - 0.5 - i, MagicResizeType::Classic);
+                if (items.empty() || source > items.back().index) {
+                    items.push_back({source, weight});
+                } else {
+                    items[source - items.front().index].weight += weight;
+                }
+            }
+        }
+    }
+    return result;
+}
+
 Contributions buildContributions(int sourceSize, int targetSize, MagicResizeType type) {
+    if (targetSize > sourceSize && type != MagicResizeType::Classic) {
+        return buildSharpUpscale(sourceSize, targetSize, type);
+    }
+
     Contributions result(static_cast<size_t>(targetSize));
     const double ratio = static_cast<double>(sourceSize) / targetSize;
     const double scale = std::max(1.0, ratio);
@@ -187,7 +227,6 @@ Java_com_t8rin_trickle_pipeline_ResizePipelineImpl_magicResizeImpl(
         return nullptr;
     }
 
-    struct ResizeInterrupted {};
     jobject output = nullptr;
     try {
         const int sourceWidth = static_cast<int>(sourceInfo.width);
