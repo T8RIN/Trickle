@@ -4,6 +4,7 @@
 # Sets the minimum version of CMake required to build the native library.
 
 cmake_minimum_required(VERSION 3.4.1)
+project(trickle)
 
 # Creates and names a library, sets it as either STATIC
 # or SHARED, and provides the relative paths to its source code.
@@ -69,6 +70,16 @@ add_library( # Sets the name of the library.
         ColorUtils.cpp
         BitmapUtils.cpp
         MagicResize.cpp
+        Crop.cpp
+        Histogram.cpp
+        Watermark.cpp
+        FastNoise.cpp
+        textures/ProceduralTextures.cpp
+        textures/PatternTextures.cpp
+        textures/DetailedTextures.cpp
+        textures/DecorativeTextures.cpp
+        qoi/qoi-coder.cpp
+        qoi/qoi.cpp
         Dithering.cpp
         DitheringPatterns.cpp
         ScanAlpha.cpp

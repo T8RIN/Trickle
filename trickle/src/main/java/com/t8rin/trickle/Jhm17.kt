@@ -40,9 +40,8 @@ object Jhm17 {
             }
         }
         val appSegments = additional?.appSegments?.toList()
-        val colorSpace = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) bitmap.colorSpace else null
         val profile = additional?.iccProfile ?: if (grayscale) null else bitmap.colorProfile()
-        val isSrgb = colorSpace?.isSrgb != false
+        val isSrgb = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || bitmap.colorSpace?.isSrgb != false
         val preserveGainmap = !grayscale && (isSrgb || profile != null)
         val config = bitmap.config
         val input = if (config == null ||

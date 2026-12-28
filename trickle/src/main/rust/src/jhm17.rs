@@ -1,8 +1,6 @@
-mod bitmap;
 mod options;
 
-use self::bitmap::LockedBitmap;
-
+use crate::bitmap::LockedBitmap;
 use crate::interruption::Interruption;
 
 use jhm17::{ColorType, Encoder, SamplingFactor, rgb_to_ycbcr};

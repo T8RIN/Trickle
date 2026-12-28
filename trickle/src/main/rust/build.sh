@@ -37,6 +37,7 @@ print(pathlib.Path(next(p["manifest_path"] for p in packages if p["name"] == sys
 }
 
 patch_crate jhm17 jhm17-0.1.1.patch
+patch_crate quantette quantette-0.6.0.patch
 patch_crate oxipng oxipng-10.1.1.patch
 patch_crate garnetash garnetash-0.1.1.patch
 patch_crate ntsc-rs ntsc-rs-add90f5.patch https://github.com/ntsc-rs/ntsc-rs
@@ -45,7 +46,7 @@ cat Cargo.toml >> "$work/Cargo.toml"
 cp -R Cargo.lock src "$work/"
 cd "$work"
 rustup run nightly cargo update --offline \
-  -p jhm17 -p oxipng -p garnetash -p ntsc-rs
+  -p jhm17 -p quantette -p oxipng -p garnetash -p ntsc-rs
 
 if [ "$1" = "test" ]; then
   rustup run nightly cargo test --locked --lib --release

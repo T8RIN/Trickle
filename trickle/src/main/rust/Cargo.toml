@@ -8,12 +8,18 @@ crate-type = ["cdylib"]
 
 [dependencies]
 garnetash = "=0.1.1"
+gif = { version = "=0.14.2", default-features = false, features = ["raii_no_panic", "std"] }
 imagequant = "=4.4.1"
 jhm17 = { version = "=0.1.1", features = ["polish"] }
 jni = { version = "0.21", default-features = false }
 ntsc-rs = { git = "https://github.com/ntsc-rs/ntsc-rs", rev = "add90f5bf1bf7e3c573e4e945a16f44a82941b51" }
 oxipng = { version = "=10.1.1", default-features = false, features = ["parallel", "zopfli"] }
+palette = { version = "=0.7.6", default-features = false, features = ["std"] }
+palette_derive = "=0.7.6"
 png = "0.17"
+quantette = { version = "=0.6.0", default-features = false, features = ["kmeans", "std", "threads"] }
+wide = { version = "=1.5.0", default-features = false }
+weezl = { version = "=0.1.12", default-features = false, features = ["alloc"] }
 
 [profile.release]
 lto = true

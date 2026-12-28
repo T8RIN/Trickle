@@ -163,6 +163,26 @@ impl LockedBitmap {
         })
     }
 
+    pub(crate) fn write_rgba(&mut self, rgba: &[u8]) -> Option<()> {
+        if self.format != Format::Rgba8888
+            || rgba.len() != self.row_bytes * self.info.height as usize
+        {
+            return None;
+        }
+        let stride = self.info.stride as usize;
+        for (y, row) in rgba.chunks_exact(self.row_bytes).enumerate() {
+            // new() validated the row width and the last byte against the locked bitmap's stride.
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    row.as_ptr(),
+                    self.pixels.as_ptr().add(y * stride),
+                    row.len(),
+                );
+            }
+        }
+        Some(())
+    }
+
     pub(crate) fn packed_rgba(&self) -> Option<&[u8]> {
         if self.format != Format::Rgba8888 || self.info.stride as usize != self.row_bytes {
             return None;

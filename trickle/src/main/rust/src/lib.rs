@@ -1,3 +1,6 @@
+mod bitmap;
+mod gif_decoder;
+mod gif_encoder;
 mod imagequant;
 mod interruption;
 mod jhm17;
