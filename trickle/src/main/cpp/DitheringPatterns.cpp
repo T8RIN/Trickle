@@ -460,6 +460,20 @@ void applyRiemersma(const DitherBitmap &bitmap, int threshold,
 } // namespace
 
 extern "C"
+JNIEXPORT jintArray JNICALL
+Java_com_t8rin_trickle_Trickle_blueNoiseRanks(JNIEnv *env, jobject) {
+    constexpr jsize size = 64 * 64;
+    jintArray result = env->NewIntArray(size);
+    if (!result) return nullptr;
+
+    jint *ranks = env->GetIntArrayElements(result, nullptr);
+    if (!ranks) return nullptr;
+    std::copy_n(dither_blue_noise_64x64, size, ranks);
+    env->ReleaseIntArrayElements(result, ranks, 0);
+    return result;
+}
+
+extern "C"
 JNIEXPORT jobject JNICALL
 Java_com_t8rin_trickle_pipeline_DitheringPipelineImpl_ditheringPatternImpl(
         JNIEnv *env, jobject, jobject input, jint patternId, jint threshold, jboolean isGrayScale

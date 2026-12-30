@@ -12,4 +12,7 @@ object Trickle : NativeLoader(),
     EffectsPipeline by EffectsPipelineImpl,
     PhotoEffectsPipeline by PhotoEffectsPipelineImpl,
     DitheringPipeline by DitheringPipelineImpl,
-    ResizePipeline by ResizePipelineImpl
+    ResizePipeline by ResizePipelineImpl {
+
+    external fun blueNoiseRanks(): IntArray
+}
